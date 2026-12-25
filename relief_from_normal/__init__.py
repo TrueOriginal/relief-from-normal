@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Relief from Normal — нормал (или карта высот) превращается в выдавленную плоскость-барельеф.
+"""Relief from Normal — turn a normal or height map into editable bas-relief geometry.
 
-Нормал интегрируется в высоту (Пуассон, только numpy — scipy в Blender нет, см. relief_math.py),
-высота пишется в атрибут вершин nt_height, а выдавливает её модификатор Geometry Nodes «NT Relief».
-Live Mesh Update: ползунок сдвинул — рельеф пересчитан. Autoupdate Map: файл карты пересохранили
-(Photoshop, ComfyUI) — рельеф обновился. Высота считается в разрешении «сетка × 2», а тяжёлые этапы
-кэшируются, поэтому ползунки отвечают за доли секунды.
+Normal maps are integrated to a height field using a Poisson solver (NumPy only; see relief_math.py).
+Heights are stored in the nt_height vertex attribute and displaced by the NT Relief Geometry Nodes modifier.
+Live Mesh Update rebuilds the relief as you adjust the sliders. Auto-Update Map watches the input file
+for changes (for example, in Photoshop or ComfyUI). Height is computed at twice the mesh resolution,
+capped by the image resolution; expensive stages are cached to keep slider updates responsive.
 """
 bl_info = {
     'name': 'Relief from Normal',
     'author': 'Claude x User',
-    'version': (1, 1, 1),
+    'version': (1, 1, 2),
     'blender': (4, 2, 0),
-    'location': '3D View > N-панель > NormalTool',
-    'description': 'Нормал или карта высот → плоскость с пропорциями картинки, выдавленная по рельефу',
+    'location': '3D View > Sidebar (N) > NormalTool',
+    'description': 'Turn a normal map or height map into editable 3D relief, preserving the image aspect ratio.',
     'category': 'Add Mesh',
 }
 
@@ -30,7 +30,8 @@ from . import relief_math as rm
 
 ATTR = "nt_height"
 GN_NAME = "NT Relief"
-DEPTH_SOCKET = "Глубина"
+DEPTH_SOCKET = "Depth"
+LEGACY_DEPTH_SOCKET = "\u0413\u043b\u0443\u0431\u0438\u043d\u0430"  # existing node groups
 MARK = "nt_relief"  # custom property on relief objects
 COMFY_NORMAL = ""
 
@@ -40,7 +41,7 @@ DETAIL_SIZE = 4 / 1816    # what counts as a "small detail"
 
 
 def _reload_submodules():
-    """Повторное включение аддона должно подхватить свежий код модулей."""
+    """Reload submodules whenever the add-on is enabled again."""
     prefix = __name__ + "."
     for name in list(sys.modules):
         mod = sys.modules[name]
@@ -130,7 +131,7 @@ def _grid_size(density, W, H):
 
 
 def _count(n):
-    return f"{n / 1e6:.1f} млн" if n >= 1e6 else f"{round(n / 1e3)} тыс."
+    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{round(n / 1e3)}k"
 
 
 # ------------------------------------------------------------------ height, in cached stages
@@ -144,7 +145,7 @@ def _height(props):
     path = bpy.path.abspath(props.map_path)
     stamp = _stamp(path)
     if stamp is None:
-        raise FileNotFoundError(f"Нет файла: {path}")
+        raise FileNotFoundError(f"File not found: {path}")
     src_key = (path, stamp, props.source, props.directx)
     if _cache.get("src") != src_key:
         px = _load_pixels(path)
@@ -241,7 +242,11 @@ def _set_depth(obj, depth):
     mod = obj.modifiers.get(GN_NAME)
     if mod is None or mod.node_group is None:
         return
-    ident = mod.node_group.interface.items_tree[DEPTH_SOCKET].identifier
+    sockets = mod.node_group.interface.items_tree
+    socket = sockets.get(DEPTH_SOCKET)
+    if socket is None:
+        socket = sockets[LEGACY_DEPTH_SOCKET]
+    ident = socket.identifier
     if hasattr(mod, "properties"):  # Blender 5.x: modifier inputs are RNA structs
         getattr(mod.properties.inputs, ident).value = depth
     else:  # 4.x: ID properties on the modifier
@@ -291,7 +296,7 @@ def build(collection, props, obj=None):
     obj[MARK], obj["nt_shape"], obj["nt_natural_depth"] = 1, shape, natural
     _material(obj, props.color_path)
     props.target = obj.name
-    return obj, f"Рельеф {nx}×{ny} обновлён за {time.time() - t0:.1f} с"
+    return obj, f"Relief {nx}×{ny} updated in {time.time() - t0:.1f} s"
 
 
 def _target(context, props):
@@ -309,9 +314,9 @@ def _rebuild(scene, reason):
         return
     try:
         _, msg = build(scene.collection, props, obj)
-        print(f"[Рельеф] {reason}: {msg}")
+        print(f"[Relief] {reason}: {msg}")
     except Exception as e:  # keep the UI alive; the next change retries
-        print(f"[Рельеф] {reason}: не удалось — {e}")
+        print(f"[Relief] {reason}: failed — {e}")
     for win in bpy.context.window_manager.windows:
         for area in win.screen.areas:
             area.tag_redraw()
@@ -346,7 +351,7 @@ def _depth_update(self, context):
         _set_depth(obj, self.depth)
 
 
-# ------------------------------------------------------------------ Autoupdate Map (file on disk)
+# ------------------------------------------------------------------ Auto-Update Map (file on disk)
 
 _watch = {"scene": None, "stamp": None, "pending": None}
 
@@ -360,7 +365,7 @@ def _watch_tick():
         _watch["pending"] = None
     elif stamp == _watch["pending"]:  # unchanged for a tick: the program finished writing
         _watch["stamp"], _watch["pending"] = stamp, None
-        _rebuild(scene, "Autoupdate Map")
+        _rebuild(scene, "Auto-Update Map")
     else:
         _watch["pending"] = stamp
     return 0.5
@@ -378,51 +383,51 @@ def _autoupdate_toggle(self, context):
 # ------------------------------------------------------------------ UI
 
 class NTRelief_Props(bpy.types.PropertyGroup):
-    map_path: StringProperty(name="Карта", subtype='FILE_PATH', default=COMFY_NORMAL, update=_changed,
-                             description="Нормал (или карта высот) — PNG/TIFF, лучше 16 бит")
-    source: EnumProperty(name="Что в файле", update=_changed,
-                         items=(('NORMAL', "Нормал", "Рельеф считается из нормала"),
-                                ('HEIGHT', "Карта высот", "Файл — уже готовая карта высот: белое выше")))
+    map_path: StringProperty(name="Input Map", subtype='FILE_PATH', default=COMFY_NORMAL, update=_changed,
+                             description="Normal map or height map (PNG/TIFF); 16-bit recommended.")
+    source: EnumProperty(name="Map Type", update=_changed,
+                         items=(('NORMAL', "Normal", "Reconstruct the height field from normal-map slopes."),
+                                ('HEIGHT', "Height", "Use an existing grayscale height map: brighter pixels are higher.")))
     directx: BoolProperty(name="DirectX", update=_changed,
-                          description="Нормал в формате DirectX (Unreal): зелёный канал перевёрнут")
-    color_path: StringProperty(name="Текстура", subtype='FILE_PATH',
-                               description="Необязательно: картинка на рельеф, чтобы видеть рисунок")
-    density: IntProperty(name="Плотность сетки", default=1000, min=64, max=8000, update=_changed,
-                         description="Сколько вершин по длинной стороне. Больше — детальнее, но тяжелее")
-    size: FloatProperty(name="Высота плоскости", default=1.0, min=0.001, unit='LENGTH', update=_changed,
-                        description="Размер плоскости по короткой стороне картинки")
-    depth: FloatProperty(name="Глубина", default=0.04, min=0.0, soft_max=0.5, unit='LENGTH', update=_depth_update,
-                         description="Насколько выдавлены самые высокие места. Меняется сразу")
-    forms: FloatProperty(name="Крупные формы", default=35, min=0, max=100, subtype='PERCENTAGE', update=_changed,
-                         description="Сколько общего объёма оставить: 0% — ровная панель только с деталями, "
-                                     "100% — все большие выпуклости как есть (может появиться прогиб)")
-    details: FloatProperty(name="Мелкие детали", default=40, min=0, max=100, subtype='PERCENTAGE', update=_changed,
-                           description="Подчеркнуть мелочь: швы, грани, узоры. 0% — как в нормале")
-    soften: FloatProperty(name="Сгладить обрывы", default=12, min=0, max=100, subtype='PERCENTAGE', update=_changed,
-                          description="Резкие стенки на краях форм: 0% — оставить крутыми, "
-                                      "больше — сделать пологими (меньше торчащих рёбер и выбросов)")
-    edges: FloatProperty(name="Гасить края картинки", default=5, min=0, max=30, subtype='PERCENTAGE',
+                          description="DirectX normal map (Unreal convention): invert the green channel.")
+    color_path: StringProperty(name="Color Texture", subtype='FILE_PATH',
+                               description="Optional color texture for previewing the pattern on the relief.")
+    density: IntProperty(name="Mesh Density", default=1000, min=64, max=8000, update=_changed,
+                         description="Number of vertices along the longer image side. Higher values add detail but require more memory and processing.")
+    size: FloatProperty(name="Plane Size", default=1.0, min=0.001, unit='LENGTH', update=_changed,
+                        description="Length of the shorter side of the relief plane.")
+    depth: FloatProperty(name="Depth", default=0.04, min=0.0, soft_max=0.5, unit='LENGTH', update=_depth_update,
+                         description="Displacement of the highest points; updates immediately.")
+    forms: FloatProperty(name="Broad Forms", default=35, min=0, max=100, subtype='PERCENTAGE', update=_changed,
+                         description="Amount of broad-scale shape to retain: 0% is a flat panel with fine detail only, "
+                                     "100% preserves broad bulges (the plane may bend).")
+    details: FloatProperty(name="Fine Details", default=40, min=0, max=100, subtype='PERCENTAGE', update=_changed,
+                           description="Enhance fine detail, such as seams, edges, and patterns. At 0%, preserve the original normal-map detail.")
+    soften: FloatProperty(name="Smooth Steep Slopes", default=12, min=0, max=100, subtype='PERCENTAGE', update=_changed,
+                          description="Steep transitions around forms: 0% keeps them sharp; "
+                                      "higher values soften slopes, reducing sharp ridges and outliers.")
+    edges: FloatProperty(name="Edge Fade", default=5, min=0, max=30, subtype='PERCENTAGE',
                          update=_changed,
-                         description="Нейросети часто искажают нормал у самого края картинки — отсюда ямы и завалы "
-                                     "по краям рельефа. Какую полосу у края не учитывать")
-    cut_pits: FloatProperty(name="Срезать ямы", default=1, min=0, max=20, subtype='PERCENTAGE', update=_changed,
-                            description="Самые глубокие точки (выбросы) срезаются, чтобы не съедали глубину")
-    cut_peaks: FloatProperty(name="Срезать пики", default=0.1, min=0, max=20, subtype='PERCENTAGE',
+                         description="Generated normal maps can contain border distortions that cause pits and slopes "
+                                     "around the relief. Set the width of the border region to suppress.")
+    cut_pits: FloatProperty(name="Clip Pits", default=1, min=0, max=20, subtype='PERCENTAGE', update=_changed,
+                            description="Clip the deepest outliers so they do not consume the available depth range.")
+    cut_peaks: FloatProperty(name="Clip Peaks", default=0.1, min=0, max=20, subtype='PERCENTAGE',
                              update=_changed,
-                             description="Самые высокие точки (выбросы) срезаются, чтобы не съедали глубину")
+                             description="Clip the highest outliers so they do not consume the available depth range.")
     live_mesh: BoolProperty(name="Live Mesh Update", update=_changed,
-                            description="Двигаешь ползунок — рельеф сразу пересчитывается")
-    autoupdate_map: BoolProperty(name="Autoupdate Map", update=_autoupdate_toggle,
-                                 description="Файл карты изменился на диске (сохранил в Photoshop, "
-                                             "перегенерил в ComfyUI) — рельеф обновится сам")
-    show_more: BoolProperty(name="Дополнительно")
+                            description="Rebuild the relief automatically when a slider changes.")
+    autoupdate_map: BoolProperty(name="Auto-Update Map", update=_autoupdate_toggle,
+                                 description="Automatically rebuild the relief when the input map changes on disk (for example, after saving in Photoshop "
+                                             "or regenerating in ComfyUI).")
+    show_more: BoolProperty(name="Advanced")
     target: StringProperty()
 
 
 class NORMALTOOL_OT_relief_build(bpy.types.Operator):
     bl_idname = "normaltool.relief_build"
-    bl_label = "Создать рельеф"
-    bl_description = "Выделен рельеф — пересчитать его, иначе создать новый"
+    bl_label = "Create Relief"
+    bl_description = "Update the selected relief, or create a new one."
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
@@ -443,8 +448,8 @@ class NORMALTOOL_OT_relief_build(bpy.types.Operator):
 
 class NORMALTOOL_OT_relief_natural_depth(bpy.types.Operator):
     bl_idname = "normaltool.relief_natural_depth"
-    bl_label = "Как в нормале"
-    bl_description = "Поставить глубину, при которой наклоны рельефа совпадают с нормалом"
+    bl_label = "Match Normal Map"
+    bl_description = "Set the depth so the relief slopes match the source normal map."
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
@@ -458,8 +463,8 @@ class NORMALTOOL_OT_relief_natural_depth(bpy.types.Operator):
 
 class NORMALTOOL_OT_relief_apply(bpy.types.Operator):
     bl_idname = "normaltool.relief_apply"
-    bl_label = "Применить (для скульпта)"
-    bl_description = "Запечь выдавливание в геометрию: дальше Sculpt Mode. Объект перестаёт быть живым рельефом"
+    bl_label = "Apply (for Sculpting)"
+    bl_description = "Bake displacement into the mesh for Sculpt Mode. The object will no longer update as a live relief."
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -472,7 +477,7 @@ class NORMALTOOL_OT_relief_apply(bpy.types.Operator):
         bpy.ops.object.modifier_apply(modifier=GN_NAME)
         for key in (MARK, "nt_shape"):
             obj.pop(key, None)
-        self.report({'INFO'}, f"{obj.name}: геометрия готова к скульпту")
+        self.report({'INFO'}, f"{obj.name}: geometry ready for sculpting")
         return {'FINISHED'}
 
 
@@ -494,22 +499,22 @@ class NORMALTOOL_PT_relief(bpy.types.Panel):
         col.prop(props, "color_path")
 
         box = col.box()
-        box.label(text="Сетка", icon='MESH_GRID')
+        box.label(text="Mesh", icon='MESH_GRID')
         box.prop(props, "density")
         size = _image_size(bpy.path.abspath(props.map_path))
         sub = box.column(align=True)
         sub.scale_y = 0.8
         if size is None:
-            sub.label(text="Размер картинки не прочитать", icon='QUESTION')
+            sub.label(text="Unable to read image dimensions", icon='QUESTION')
         else:
             W, H = size
             nx, ny = _grid_size(props.density, W, H)
-            sub.label(text=f"Картинка {W}×{H}", icon='IMAGE_DATA')
-            sub.label(text=f"Сетка {nx}×{ny} = {_count(nx * ny)} вершин", icon='MESH_GRID')
+            sub.label(text=f"Image {W}×{H}", icon='IMAGE_DATA')
+            sub.label(text=f"Mesh {nx}×{ny} = {_count(nx * ny)} vertices", icon='MESH_GRID')
         box.prop(props, "size")
 
         box = col.box()
-        box.label(text="Рельеф", icon='MOD_DISPLACE')
+        box.label(text="Relief", icon='MOD_DISPLACE')
         obj = _target(context, props)
         row = box.row(align=True)
         row.prop(props, "depth")
@@ -529,7 +534,7 @@ class NORMALTOOL_PT_relief(bpy.types.Panel):
 
         col.separator()
         col.operator(NORMALTOOL_OT_relief_build.bl_idname,
-                     text="Пересчитать рельеф" if obj is not None else "Создать рельеф", icon='MOD_DISPLACE')
+                     text="Rebuild Relief" if obj is not None else "Create Relief", icon='MOD_DISPLACE')
         row = col.row(align=True)
         row.prop(props, "live_mesh", toggle=True, icon='MOD_DYNAMICPAINT')
         row.prop(props, "autoupdate_map", toggle=True, icon='FILE_REFRESH')

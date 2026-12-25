@@ -9,9 +9,9 @@ A Blender add-on that turns a normal map or height map into editable 3D relief g
 - Optional monitoring of the chosen local input image for interactive updates.
 
 ## Install
-The code declares Blender 4.2 or newer. Download the [installable preview ZIP](release/relief-from-normal-1.1.1-preview.zip), choose Edit > Preferences > Add-ons > Install from Disk and enable Relief from Normal. In the 3D View, open the N sidebar > NormalTool. Choose a local image, select normal or height input, then create the relief. Start with low mesh density.
+The code declares Blender 4.2 or newer. Download the [installable preview ZIP](release/relief-from-normal-1.1.2-preview.zip), choose Edit > Preferences > Add-ons > Install from Disk and enable Relief from Normal. In the 3D View, open the N sidebar > NormalTool. Choose a local image, select normal or height input, then create the relief. Start with low mesh density.
 
-The initial UI is Russian. The input field is empty by default; no personal paths or sample artwork are bundled. Actual Blender-version compatibility should be checked per release.
+English interface, tooltips and feedback. The input field is empty by default; no personal paths or sample artwork are bundled. Actual Blender-version compatibility should be checked per release.
 
 ## Support
 Report Blender version, OS, map type and a minimal non-confidential example when reporting issues.
