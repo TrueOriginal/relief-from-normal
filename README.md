@@ -1,85 +1,70 @@
 <p align="center">
-  <img src="docs/hero.png" alt="Relief from Normal: two actual Blender outputs reconstructed from surface maps" width="100%">
+  <img src="docs/hero.png" alt="Two relief meshes made from surface maps in Blender" width="100%">
 </p>
 
 <h1 align="center">Relief from Normal</h1>
-<p align="center"><b>Give your surface maps actual depth.</b><br>A free Blender add-on for reconstructing editable 3D relief from normal or height maps.</p>
+<p align="center"><b>That's a texture. Now it's a mesh.</b><br>A free Blender add-on for turning normal and height maps into relief geometry.</p>
 <p align="center">
-  <a href="https://github.com/TrueOriginal/relief-from-normal/raw/refs/heads/main/release/relief-from-normal-1.1.3-preview.zip"><b>Download v1.1.3 ZIP</b></a> &nbsp;·&nbsp;
-  <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp;
-  <a href="QA_MATRIX.md">Test results</a> &nbsp;·&nbsp;
-  <a href="https://github.com/TrueOriginal/relief-from-normal/issues">Report an issue</a>
+  <a href="https://github.com/TrueOriginal/relief-from-normal/raw/refs/heads/main/release/relief-from-normal-1.1.3-preview.zip"><b>Download 1.1.3</b></a> |
+  <a href="CHANGELOG.md">What's new</a> |
+  <a href="QA_MATRIX.md">How it was tested</a> |
+  <a href="https://github.com/TrueOriginal/relief-from-normal/issues">Something broke</a>
 </p>
-<p align="center">Blender &nbsp; | &nbsp; GPL-3.0-or-later &nbsp; | &nbsp; English UI &nbsp; | &nbsp; Local processing</p>
 
-## Turn a texture into geometry
+English UI · GPL-3.0-or-later
 
-A quick way to create a mesh for ornaments, sculpting, trim details and game-art experiments. Accepts a normal map or a grayscale height map, then creates a relief mesh with adjustable proportions and depth.
+## What does it do?
 
-### Grayscale height input
+Take a normal map or a grayscale height map and make some actual geometry out of it. Useful for ornaments, trim details and sculpting. You get a mesh with the same proportions as your image, and you can adjust the density, size, depth and (for normal maps) the broad forms and fine details.
 
-1. Download the [sample height map](docs/height-input.png) and open **N > NormalTool**.
-2. Under **Input**, select **Height** and choose the map file. Under **Build**, set Density 140, Size 2.8 m and Depth 0.22 m.
-3. Click **Create Relief**. Inspect the output; adjust depth and use **Rebuild Relief** if needed.
+The normal-map part uses Poisson integration with NumPy. The relief lives in a Geometry Nodes modifier, so you can change the depth afterwards or apply it for sculpting. You can also let it update when you save the input image again.
 
-![Real Blender sidebar with generated height relief](docs/ui-height.png)
+## Make something bumpy
 
-**Result:**
+Download the ZIP without unpacking it. In Blender, use **Edit > Preferences > Add-ons > Install from Disk**, choose the ZIP and enable Relief from Normal. Open the **N** sidebar, tab **NormalTool**.
 
-![A synthetic height map converted into a rosette relief in Blender](docs/height.gif)
+### A height map
 
-[Try the example height map](docs/height-input.png).
+1. Download this [little height map](docs/height-input.png).
+2. Select **Height**, open the file and set Density to 140, Size to 2.8 m and Depth to 0.22 m.
+3. Press **Create Relief**.
 
-### Normal-map reconstruction
+![Actual height relief in Blender, 1.1.3](docs/ui-height.png)
 
-1. Download the [sample normal map](docs/normal-input.png), select **Normal**, and choose the file.
-2. Keep the same density, size and depth to compare. Set the normal convention to match your map (DirectX only when appropriate).
-3. Create or rebuild the mesh. Keep its editable modifier, or choose **Apply for Sculpting** when ready.
+![The result from the height map](docs/height.gif)
 
-![Real Blender sidebar with generated normal relief](docs/ui-normal.png)
+### A normal map
 
-**Result:**
+1. Try this [normal map](docs/normal-input.png) instead.
+2. Select **Normal** and open the file. Use the same settings to compare. Turn on **DirectX (Flip Green)** only if your map uses that convention.
+3. Create or rebuild the relief. Play with **Refine** if it needs work. Want to sculpt it? **Apply for Sculpting**.
 
-![An analytic normal map converted into an editable relief mesh in Blender](docs/normal.gif)
+![Actual normal-map relief in Blender, 1.1.3](docs/ui-normal.png)
 
-[Try the example normal map](docs/normal-input.png).
+![The result from the normal map](docs/normal.gif)
 
-Both examples were generated using v1.1.2 in Blender 5.2.2, with synthetic input maps created for these demonstrations. The GIFs rotate the camera around the actual mesh output.
+The two GIFs were made with 1.1.2 in Blender 5.2.2. The camera moves around the actual result, and both base meshes have 19,600 vertices. The input files are right here so you can try them. The screenshots are from 1.1.3.
 
-## Features
+## Questions
 
-| Capability | What it does |
-| --- | --- |
-| Two input types | Normal maps or grayscale height maps |
-| Normal integration | Poisson reconstruction of surface height using NumPy |
-| Adjustable geometry | Set mesh density, size, depth, details and broad forms |
-| Non-destructive workflow | Edit the Geometry Nodes displacement, or apply it for sculpting |
-| Optional local updates | Refresh when a chosen input image is saved again |
-| Depth compatibility | English Depth input on new groups, previous socket names still supported |
+**Will I get the original high-poly mesh back?**
 
-Normal-map reconstruction is an approximation: the original absolute height and hidden geometry cannot generally be recovered from surface normals alone.
+No, sorry. Normals don't remember the original absolute height or geometry you can't see. The add-on reconstructs an approximation, which you can edit.
 
-## Quick start
+**Can I make it really dense?**
 
-1. Download the [installable ZIP](https://github.com/TrueOriginal/relief-from-normal/raw/refs/heads/main/release/relief-from-normal-1.1.3-preview.zip). Do not unzip it.
-2. Open **Edit → Preferences → Add-ons → Install from Disk**, choose the ZIP and enable Relief from Normal.
-3. Open the **N sidebar → NormalTool**. Select a local input map and choose **Normal** or **Height**.
-4. Start with a low density, adjust the depth and choose **Create Relief**.
-5. Keep the modifier editable or apply the output when you are ready to sculpt.
+Yes. Your computer may have opinions. Start small and add resolution when you need it.
 
-Large mesh densities can be expensive in memory and processing time. Start small and increase only as needed.
+**Do I need internet, an API key or another model?**
 
-## Compatibility and status
+No. It works with your local image. New node groups have the English **Depth** input; existing node groups with the old socket name still work.
 
-- Current preview: **1.1.3**, English interface.
-- Code declares Blender 4.2 or newer. Tested on **Blender 5.2.2 LTS on Windows**, including isolated ZIP installation, enable/disable, 18 map-type/format/aspect combinations, rebuild/apply and invalid-file handling. See [QA matrix](QA_MATRIX.md).
-- Other Blender releases and operating systems are not yet independently verified.
-- No cloud service, API key or separate model is needed. The add-on processes the selected local image.
+## What has actually been checked?
 
-Developed under the direction of a 3D artist using AI-assisted coding. See [the documented smoke tests](SMOKE_TEST.md) for what has actually been checked.
+Blender 5.2.2 LTS on Windows. The current ZIP installs, enables and disables. Normal and height maps, PNG, JPG, TIFF, square and rectangular images: 18 combinations. Rebuilding and applying the result, flipping the normal convention, missing and corrupt files: all included in the 22 primary checks. See [QA matrix](QA_MATRIX.md) and [smoke tests](SMOKE_TEST.md). The code declares Blender 4.2+, but other Blender versions and operating systems have not been independently checked here.
 
-## Feedback & contribution
+## About
 
-Try it on a non-confidential example and open an [issue](https://github.com/TrueOriginal/relief-from-normal/issues) if something is missing or breaks. Include Blender version, operating system, map type and reproducible steps.
+Another little tool I made for my own work as a 3D artist, with AI-assisted coding. If it saves you some time, lovely. If it doesn't, [let me know why](https://github.com/TrueOriginal/relief-from-normal/issues). Include your Blender version, OS, map type and a reproducible example without confidential assets.
 
-The source is available under **GPL-3.0-or-later**. See [LICENSE](LICENSE).
+Free and open source under [GPL-3.0-or-later](LICENSE).
