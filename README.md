@@ -57,7 +57,7 @@ Yes. Your computer may have opinions. Start small and add resolution when you ne
 
 **Do I need internet, an API key or another model?**
 
-No. It works with your local image. New node groups have the English **Depth** input; existing node groups with the old socket name still work.
+No. It works with your local image.
 
 ## What has actually been checked?
 
