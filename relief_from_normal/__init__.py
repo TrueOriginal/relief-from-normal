@@ -10,7 +10,7 @@ capped by the image resolution; expensive stages are cached to keep slider updat
 bl_info = {
     'name': 'Relief from Normal',
     'author': 'Claude x User',
-    'version': (1, 1, 2),
+    'version': (1, 1, 3),
     'blender': (4, 2, 0),
     'location': '3D View > Sidebar (N) > NormalTool',
     'description': 'Turn a normal map or height map into editable 3D relief, preserving the image aspect ratio.',
@@ -56,11 +56,19 @@ def _reload_submodules():
 
 def _load_pixels(path):
     """-> float32 HxWx4, rows top -> bottom, raw values (Non-Color: no sRGB curve on data maps)."""
-    img = bpy.data.images.load(path, check_existing=False)
+    try:
+        img = bpy.data.images.load(path, check_existing=False)
+    except RuntimeError as exc:
+        raise ValueError("Cannot load input image. Choose a readable image file.") from exc
     try:
         img.colorspace_settings.name = "Non-Color"
-        img.reload()
+        try:
+            img.reload()
+        except RuntimeError as exc:
+            raise ValueError("Cannot read input image. Check the file format and contents.") from exc
         w, h = img.size
+        if w <= 0 or h <= 0:
+            raise ValueError("Cannot read input image. Check the file format and contents.")
         px = np.empty(w * h * 4, np.float32)
         img.pixels.foreach_get(px)
     finally:
@@ -112,6 +120,8 @@ def _image_size(path):
                 i += 2 + int.from_bytes(head[i + 2:i + 4], "big")
     except OSError:
         pass
+    if size is not None and (size[0] <= 0 or size[1] <= 0):
+        size = None
     _size_cache[path] = (stamp, size)
     return size
 
@@ -490,55 +500,84 @@ class NORMALTOOL_PT_relief(bpy.types.Panel):
 
     def draw(self, context):
         props = context.scene.nt_relief
-        col = self.layout.column()
-        col.prop(props, "map_path", text="")
-        row = col.row(align=True)
-        row.prop(props, "source", expand=True)
-        if props.source == 'NORMAL':
-            row.prop(props, "directx", toggle=True)
-        col.prop(props, "color_path")
-
-        box = col.box()
-        box.label(text="Mesh", icon='MESH_GRID')
-        box.prop(props, "density")
+        obj = _target(context, props)
         size = _image_size(bpy.path.abspath(props.map_path))
-        sub = box.column(align=True)
-        sub.scale_y = 0.8
-        if size is None:
-            sub.label(text="Unable to read image dimensions", icon='QUESTION')
+
+        layout = self.layout
+        layout.use_property_decorate = False
+        layout.use_property_split = False
+        col = layout.column()
+
+        # 1. Input: select the map and its interpretation.
+        box = col.box()
+        box.label(text="Input", icon='IMAGE_DATA')
+        fields = box.column(align=True)
+        fields.prop(props, "source", expand=True)
+        fields.prop(props, "map_path", text="")
+        status = box.column(align=True)
+        status.scale_y = 0.85
+        if not props.map_path:
+            status.label(text="Choose an input map", icon='INFO')
+        elif size is None:
+            status.label(text="Image size unavailable", icon='QUESTION')
         else:
             W, H = size
-            nx, ny = _grid_size(props.density, W, H)
-            sub.label(text=f"Image {W}×{H}", icon='IMAGE_DATA')
-            sub.label(text=f"Mesh {nx}×{ny} = {_count(nx * ny)} vertices", icon='MESH_GRID')
-        box.prop(props, "size")
-
-        box = col.box()
-        box.label(text="Relief", icon='MOD_DISPLACE')
-        obj = _target(context, props)
-        row = box.row(align=True)
-        row.prop(props, "depth")
-        if obj is not None and obj.get("nt_natural_depth"):
-            row.operator(NORMALTOOL_OT_relief_natural_depth.bl_idname,
-                         text=f"{obj['nt_natural_depth']:.3f}", icon='LOOP_BACK')
+            status.label(text=f"{W} x {H} px", icon='CHECKMARK')
         if props.source == 'NORMAL':
-            box.prop(props, "forms", slider=True)
-            box.prop(props, "details", slider=True)
-            box.prop(props, "soften", slider=True)
-            more = box.column()
-            more.prop(props, "show_more", icon='TRIA_DOWN' if props.show_more else 'TRIA_RIGHT', emboss=False)
-            if props.show_more:
-                more.prop(props, "edges", slider=True)
-                more.prop(props, "cut_pits", slider=True)
-                more.prop(props, "cut_peaks", slider=True)
+            box.prop(props, "directx", text="DirectX (Flip Green)")
+        box.separator(factor=0.5)
+        box.label(text="Color Texture (Optional)")
+        box.prop(props, "color_path", text="")
 
-        col.separator()
-        col.operator(NORMALTOOL_OT_relief_build.bl_idname,
+        # 2. Build: resolution, dimensions and the primary action.
+        box = col.box()
+        box.label(text="Build", icon='MESH_GRID')
+        fields = box.column(align=True)
+        fields.prop(props, "density", text="Density")
+        fields.prop(props, "size", text="Size")
+        fields.prop(props, "depth")
+        if size is not None:
+            nx, ny = _grid_size(props.density, W, H)
+            status = box.column(align=True)
+            status.scale_y = 0.85
+            status.label(text=f"{nx} x {ny} | {_count(nx * ny)} verts", icon='MESH_GRID')
+        if obj is not None:
+            box.label(text=f"Target: {obj.name}", icon='OBJECT_DATA')
+        row = box.row()
+        row.scale_y = 1.5
+        row.operator(NORMALTOOL_OT_relief_build.bl_idname,
                      text="Rebuild Relief" if obj is not None else "Create Relief", icon='MOD_DISPLACE')
-        row = col.row(align=True)
-        row.prop(props, "live_mesh", toggle=True, icon='MOD_DYNAMICPAINT')
-        row.prop(props, "autoupdate_map", toggle=True, icon='FILE_REFRESH')
-        col.operator(NORMALTOOL_OT_relief_apply.bl_idname, icon='SCULPTMODE_HLT')
+
+        # 3. Refine: keep the common shaping controls immediately visible.
+        if props.source == 'NORMAL' or (obj is not None and obj.get("nt_natural_depth")):
+            box = col.box()
+            box.label(text="Refine", icon='MOD_SMOOTH')
+            if obj is not None and obj.get("nt_natural_depth"):
+                box.operator(NORMALTOOL_OT_relief_natural_depth.bl_idname,
+                             text=f"Match Map ({obj['nt_natural_depth']:.3f})", icon='LOOP_BACK')
+            if props.source == 'NORMAL':
+                fields = box.column(align=True)
+                fields.prop(props, "forms", slider=True)
+                fields.prop(props, "details", slider=True)
+                fields.prop(props, "soften", text="Smooth Slopes", slider=True)
+                box.separator(factor=0.5)
+                box.prop(props, "show_more", text="Advanced",
+                         icon='TRIA_DOWN' if props.show_more else 'TRIA_RIGHT', emboss=False)
+                if props.show_more:
+                    fields = box.column(align=True)
+                    fields.prop(props, "edges", slider=True)
+                    fields.prop(props, "cut_pits", slider=True)
+                    fields.prop(props, "cut_peaks", slider=True)
+
+        # 4. Output: live updates and the final sculpt-ready mesh.
+        box = col.box()
+        box.label(text="Output", icon='MODIFIER')
+        fields = box.column(align=True)
+        fields.prop(props, "live_mesh", toggle=True, icon='MOD_DYNAMICPAINT')
+        fields.prop(props, "autoupdate_map", toggle=True, icon='FILE_REFRESH')
+        box.separator(factor=0.5)
+        box.operator(NORMALTOOL_OT_relief_apply.bl_idname,
+                     text="Apply for Sculpting", icon='SCULPTMODE_HLT')
 
 
 classes = (NTRelief_Props, NORMALTOOL_OT_relief_build, NORMALTOOL_OT_relief_natural_depth,

@@ -5,9 +5,9 @@
 <h1 align="center">Relief from Normal</h1>
 <p align="center"><b>Give your surface maps actual depth.</b><br>A free Blender add-on for reconstructing editable 3D relief from normal or height maps.</p>
 <p align="center">
-  <a href="https://github.com/TrueOriginal/relief-from-normal/raw/refs/heads/main/release/relief-from-normal-1.1.2-preview.zip"><b>Download v1.1.2 ZIP</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/TrueOriginal/relief-from-normal/raw/refs/heads/main/release/relief-from-normal-1.1.3-preview.zip"><b>Download v1.1.3 ZIP</b></a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp;
-  <a href="SMOKE_TEST.md">Test results</a> &nbsp;·&nbsp;
+  <a href="QA_MATRIX.md">Test results</a> &nbsp;·&nbsp;
   <a href="https://github.com/TrueOriginal/relief-from-normal/issues">Report an issue</a>
 </p>
 <p align="center">Blender &nbsp; | &nbsp; GPL-3.0-or-later &nbsp; | &nbsp; English UI &nbsp; | &nbsp; Local processing</p>
@@ -18,11 +18,27 @@ A quick way to create a mesh for ornaments, sculpting, trim details and game-art
 
 ### Grayscale height input
 
+1. Download the [sample height map](docs/height-input.png) and open **N > NormalTool**.
+2. Under **Input**, select **Height** and choose the map file. Under **Build**, set Density 140, Size 2.8 m and Depth 0.22 m.
+3. Click **Create Relief**. Inspect the output; adjust depth and use **Rebuild Relief** if needed.
+
+![Real Blender sidebar with generated height relief](docs/ui-height.png)
+
+**Result:**
+
 ![A synthetic height map converted into a rosette relief in Blender](docs/height.gif)
 
 [Try the example height map](docs/height-input.png).
 
 ### Normal-map reconstruction
+
+1. Download the [sample normal map](docs/normal-input.png), select **Normal**, and choose the file.
+2. Keep the same density, size and depth to compare. Set the normal convention to match your map (DirectX only when appropriate).
+3. Create or rebuild the mesh. Keep its editable modifier, or choose **Apply for Sculpting** when ready.
+
+![Real Blender sidebar with generated normal relief](docs/ui-normal.png)
+
+**Result:**
 
 ![An analytic normal map converted into an editable relief mesh in Blender](docs/normal.gif)
 
@@ -45,7 +61,7 @@ Normal-map reconstruction is an approximation: the original absolute height and 
 
 ## Quick start
 
-1. Download the [installable ZIP](https://github.com/TrueOriginal/relief-from-normal/raw/refs/heads/main/release/relief-from-normal-1.1.2-preview.zip). Do not unzip it.
+1. Download the [installable ZIP](https://github.com/TrueOriginal/relief-from-normal/raw/refs/heads/main/release/relief-from-normal-1.1.3-preview.zip). Do not unzip it.
 2. Open **Edit → Preferences → Add-ons → Install from Disk**, choose the ZIP and enable Relief from Normal.
 3. Open the **N sidebar → NormalTool**. Select a local input map and choose **Normal** or **Height**.
 4. Start with a low density, adjust the depth and choose **Create Relief**.
@@ -55,8 +71,8 @@ Large mesh densities can be expensive in memory and processing time. Start small
 
 ## Compatibility and status
 
-- Current preview: **1.1.2**, English interface.
-- Code declares Blender 4.2 or newer. Tested on **Blender 5.2.2 LTS on Windows**, including isolated ZIP installation, enable/disable, height input, generated normal input and depth-socket compatibility.
+- Current preview: **1.1.3**, English interface.
+- Code declares Blender 4.2 or newer. Tested on **Blender 5.2.2 LTS on Windows**, including isolated ZIP installation, enable/disable, 18 map-type/format/aspect combinations, rebuild/apply and invalid-file handling. See [QA matrix](QA_MATRIX.md).
 - Other Blender releases and operating systems are not yet independently verified.
 - No cloud service, API key or separate model is needed. The add-on processes the selected local image.
 

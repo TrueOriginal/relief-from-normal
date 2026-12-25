@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3 - Guided UI and QA
+
+- Group the native sidebar into input, build, refinement and output controls.
+- Reject unreadable or zero-dimension images with a clear diagnostic instead of a division-by-zero error.
+- Add actual Blender UI examples, short tutorials and an expanded QA matrix.
+
 ## 1.1.2 — English localization
 
 - Translate interface, descriptions and operator feedback into English.

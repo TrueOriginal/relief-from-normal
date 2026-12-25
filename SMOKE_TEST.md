@@ -13,3 +13,6 @@ Installed the exact public ZIP via Blender Preferences add-on installation in a 
 
 ## Documentation examples
 Actual Workbench frames rendered from the public 1.1.2 ZIP: synthetic height and normal inputs, each 19,600 vertices on the base mesh. Input images are included in docs. Both build operations finished; the examples use a moving camera.
+
+## Installation (1.1.3)
+Exact new preview ZIP installed, enabled and disabled in an isolated Blender 5.2.2 user scripts profile. Passed. See [QA matrix](QA_MATRIX.md) for additional scenario checks.
